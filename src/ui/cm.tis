@@ -485,10 +485,10 @@ view << event statechange {
 
 function self.ready() {
     adjustBorder();
-	var (sx, sy, sw, sh) = view.screenBox(#workarea, #rectw);
+    var (sw, sh) = view.screenBox(#workarea, #dimension);
     var w = scaleIt(300);
     var h = scaleIt(400);
-	view.move(sx + sw - w, sy, w, h);
+    view.move(sw - w, 0, w, h);
 }
 
 function getElapsed(time, now) {

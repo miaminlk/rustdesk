@@ -580,7 +580,7 @@ pub mod amyuni_idd {
     // `std::thread::sleep()` with a timeout is acceptable here.
     // Because user can wait for a while to plug in a monitor.
     fn plug_in_monitor_(
-		headless: bool,
+        add: bool,
         is_driver_async_installed: bool,
         wait_timeout: Option<Duration>,
     ) -> ResultType<()> {
@@ -588,7 +588,7 @@ pub mod amyuni_idd {
         let now = Instant::now();
         let reg_connectivity_old = reg_display_settings::read_reg_connectivity();
         loop {
-            match plug_monitor_(true, wait_timeout) {
+            match plug_monitor_(add, wait_timeout) {
                 Ok(_) => {
                     break;
                 }
@@ -607,19 +607,6 @@ pub mod amyuni_idd {
                 }
             }
         }
-		// Set the headless desktop before login reports its size, including on reconnect.
-		if headless
-		{
-			for name in windows::get_device_names(Some(super::AMYUNI_IDD_DEVICE_STRING))
-			{
-				if let Err(err) = crate::platform::change_resolution(&name, 3840, 2160)
-				{
-					log::warn!("Failed to set headless desktop to 3840x2160: {err}");
-				}
-			}
-			return Ok(());
-		}
-
         // Workaround for the issue that we can't set the default the resolution.
         if let Ok(old_connectivity_old) = reg_connectivity_old {
             std::thread::spawn(move || {
@@ -680,7 +667,7 @@ pub mod amyuni_idd {
             bail!("There are already {VIRTUAL_DISPLAY_MAX_COUNT} monitors plugged in.");
         }
 
-        plug_in_monitor_(false, is_async, None)
+        plug_in_monitor_(true, is_async, None)
     }
 
     fn privacy_initialization_capturer(reason: &str) -> ResultType<scrap::Capturer> {
@@ -855,7 +842,7 @@ pub mod amyuni_idd {
         if get_monitor_count() == VIRTUAL_DISPLAY_MAX_COUNT {
             bail!("There are already {VIRTUAL_DISPLAY_MAX_COUNT} monitors plugged in.");
         }
-        plug_in_monitor_(false, is_async, Some(PRIVACY_MONITOR_TIMEOUT))?;
+        plug_in_monitor_(true, is_async, Some(PRIVACY_MONITOR_TIMEOUT))?;
         // Complete observation even if cancelled, so a retry can reuse the result.
         if let Err(error) = finish_privacy_initialization() {
             let cleanup = cleanup_prepared_monitor();
