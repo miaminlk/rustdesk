@@ -525,12 +525,24 @@ fn get_capturer_monitor(
             log::info!("In privacy mode, the peer side cannot watch the screen");
         }
     }
-    let capturer = create_capturer(
+    let mut capturer = create_capturer(
         capturer_privacy_mode_id,
         display,
         current,
         portable_service_running,
     )?;
+	#[cfg(windows)]
+	if capturer_privacy_mode_id == INVALID_PRIVACY_MODE_CONN_ID
+		&& !portable_service_running
+		&& !capturer.is_gdi()
+		&& crate::virtual_display_manager::amyuni_idd::is_my_display(&name)
+	{
+		// Amyuni's DXGI frame includes the pointer. Keep the client's low-latency cursor.
+		if !capturer.set_gdi()
+		{
+			log::warn!("Failed to capture the Amyuni display without its embedded pointer");
+		}
+	}
     Ok(CapturerInfo {
         origin,
         width,

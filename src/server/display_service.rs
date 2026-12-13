@@ -973,6 +973,49 @@ fn no_displays(displays: &Vec<Display>) -> bool {
     if display_len == 0 {
         true
     } else if display_len == 1 {
+		use winapi::um::wingdi::DISPLAYCONFIG_TARGET_FORCED_AVAILABILITY_SYSTEM;
+		use windows::Win32::Devices::Display::{
+			DisplayConfigGetDeviceInfo, QueryDisplayConfig, DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME,
+			DISPLAYCONFIG_MODE_INFO, DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED,
+			DISPLAYCONFIG_PATH_INFO, DISPLAYCONFIG_TARGET_DEVICE_NAME, QDC_ONLY_ACTIVE_PATHS,
+		};
+
+		// Windows can retain a 4K desktop after power-off or the last IDD path after logout.
+		// A cloned desktop needs more than one path and must not qualify.
+		let mut path = DISPLAYCONFIG_PATH_INFO::default();
+		let mut modes = [DISPLAYCONFIG_MODE_INFO::default(); 2]; // source and target
+		let mut path_count = 1;
+		let mut mode_count = modes.len() as u32;
+		let result = unsafe {
+			QueryDisplayConfig(
+				QDC_ONLY_ACTIVE_PATHS,
+				&mut path_count,
+				&mut path,
+				&mut mode_count,
+				modes.as_mut_ptr(),
+				None,
+			)
+		};
+		let output = &path.targetInfo;
+		if result.is_ok()
+			&& path_count == 1
+			&& (output.statusFlags & DISPLAYCONFIG_TARGET_FORCED_AVAILABILITY_SYSTEM != 0
+				|| (output.outputTechnology == DISPLAYCONFIG_OUTPUT_TECHNOLOGY_INDIRECT_WIRED
+					&& !output.targetAvailable.as_bool()))
+		{
+			// A forced output can still have a connected monitor.
+			let mut target = DISPLAYCONFIG_TARGET_DEVICE_NAME::default();
+			target.header.r#type = DISPLAYCONFIG_DEVICE_INFO_GET_TARGET_NAME;
+			target.header.size = std::mem::size_of_val(&target) as u32;
+			target.header.adapterId = output.adapterId;
+			target.header.id = output.id;
+			if unsafe { DisplayConfigGetDeviceInfo(&mut target.header) } == 0
+				&& target.monitorDevicePath[0] == 0
+			{
+				return true;
+			}
+		}
+
         let display = &displays[0];
         if display.width() > DUMMY_DISPLAY_SIDE_MAX_SIZE
             || display.height() > DUMMY_DISPLAY_SIDE_MAX_SIZE
@@ -1059,6 +1102,18 @@ pub fn try_get_displays_(add_amyuni_headless: bool) -> ResultType<Vec<Display>> 
         }
     }
     Ok(displays)
+}
+
+#[cfg(all(test, windows))]
+mod headless_tests {
+	#[test]
+	#[ignore = "Requires all monitors off with Windows retaining one high-resolution desktop"]
+	fn powered_off_monitors_with_a_retained_desktop_are_headless() {
+		let displays = scrap::Display::all().unwrap();
+		assert_eq!(displays.len(), 1);
+		assert!(displays[0].width() > super::DUMMY_DISPLAY_SIDE_MAX_SIZE);
+		assert!(super::no_displays(&displays));
+	}
 }
 
 #[cfg(test)]
