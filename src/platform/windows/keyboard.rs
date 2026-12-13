@@ -3,10 +3,10 @@ use rdev::{Event, EventType, Key};
 use winapi::um::winuser::VK_PACKET;
 
 pub(crate) fn pass_grabbed_key(key: Key, down: bool, extra_data: usize) -> bool {
-	// When SendInput falls back to SendEvent, AutoHotkey checks the local Ctrl
-	// state before sending Ctrl-up. Swallowing its temporary press skips that release.
+	// When SendInput falls back to SendEvent, AutoHotkey checks local modifier
+	// state before releasing each temporary key. Hiding the press skips its release.
 	const AHK_KEY_IGNORE: usize = 0xffc3d44f;
-	!down || (extra_data == AHK_KEY_IGNORE && matches!(key, Key::ControlLeft | Key::ControlRight))
+	!down || (extra_data == AHK_KEY_IGNORE && crate::keyboard::is_modifier(&key))
 }
 
 pub(crate) fn is_unicode_packet(event: &Event) -> bool {
@@ -59,5 +59,12 @@ mod tests {
 		assert!(pass_grabbed_key(Key::ControlLeft, false, 0xffc3d44d));
 		assert!(!pass_grabbed_key(Key::ControlLeft, true, 0));
 		assert!(!pass_grabbed_key(Key::KeyV, true, 0xffc3d44f));
+	}
+
+	#[test]
+	fn ahk_arrow_shortcuts_expose_only_temporary_modifiers_to_windows() {
+		assert!(pass_grabbed_key(Key::Alt, true, 0xffc3d44f));
+		assert!(pass_grabbed_key(Key::ShiftLeft, true, 0xffc3d44f));
+		assert!(!pass_grabbed_key(Key::LeftArrow, true, 0xffc3d44d));
 	}
 }
