@@ -1,5 +1,15 @@
 # RustDesk Guide
 
+## 核心规则
+
+本项目是 `miaminlk/rustdesk` 的自用分叉。下文涉及分支、推送、PR 和 CI 的说明如有冲突，以本节为准。
+
+- 主仓库只保留 `origin`，指向 `https://github.com/miaminlk/rustdesk.git`。默认在 `master` 上开发，跟踪 `origin/master`。除非用户另有要求，不另建分支。
+- 开工前检查工作区、当前分支和远程地址，保留用户已有改动。完成修改和必要验证后，按职责拆分，用中文写明改动并及时提交、推送到自己的分叉。默认使用 `git push origin master`，禁止强推。
+- 推送后核对本地和远程提交，向用户报告仓库、分支、提交链接和未提交的改动。推送失败时说明哪些提交仍只在本地。
+- 仅在用户要求同步上游时，通过官方仓库 URL 临时获取 `master`，检查差异后将 `FETCH_HEAD` 合入本地 `master`。保留分叉改动，按合并后的版本更新子模块，验证后只推送到 `origin`。不保留官方 remote，不向官方推送或发起 PR。
+- `libs/hbb_common` 是独立依赖，按主仓库记录的提交检出。日常维护不在该子模块中提交或推送。
+
 ## Project Layout
 
 ### Directory Structure
