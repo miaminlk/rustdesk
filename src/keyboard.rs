@@ -724,11 +724,13 @@ fn start_grab_loop() {
 
             let res = if KEYBOARD_HOOKED.load(Ordering::SeqCst) {
                 client::process_event(&get_keyboard_mode(), &event, None);
-                if is_press {
-                    None
-                } else {
-                    Some(event)
-                }
+				#[cfg(windows)]
+				let pass_local = crate::platform::windows::keyboard::pass_grabbed_key(
+					key, is_press, event.extra_data,
+				);
+				#[cfg(target_os = "macos")]
+				let pass_local = !is_press;
+				pass_local.then_some(event)
             } else {
                 Some(event)
             };

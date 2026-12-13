@@ -1,6 +1,13 @@
 use crate::keyboard::UnicodePacket;
-use rdev::{Event, EventType};
+use rdev::{Event, EventType, Key};
 use winapi::um::winuser::VK_PACKET;
+
+pub(crate) fn pass_grabbed_key(key: Key, down: bool, extra_data: usize) -> bool {
+	// When SendInput falls back to SendEvent, AutoHotkey checks the local Ctrl
+	// state before sending Ctrl-up. Swallowing its temporary press skips that release.
+	const AHK_KEY_IGNORE: usize = 0xffc3d44f;
+	!down || (extra_data == AHK_KEY_IGNORE && matches!(key, Key::ControlLeft | Key::ControlRight))
+}
 
 pub(crate) fn is_unicode_packet(event: &Event) -> bool {
     rdev::is_unicode_packet_enabled() && event.platform_code == VK_PACKET as u32
@@ -38,4 +45,19 @@ pub(crate) fn handle_unicode_packet(event: &Event, decoder: &mut UnicodePacket) 
         }
     }
     true
+}
+
+#[cfg(test)]
+mod tests {
+	use super::{pass_grabbed_key, Key};
+
+	#[test]
+	fn ahk_paste_exposes_temporary_ctrl_but_not_the_paste_to_windows() {
+		assert!(pass_grabbed_key(Key::ControlLeft, true, 0xffc3d44f));
+		assert!(!pass_grabbed_key(Key::KeyV, true, 0xffc3d44d));
+		assert!(pass_grabbed_key(Key::KeyV, false, 0xffc3d44d));
+		assert!(pass_grabbed_key(Key::ControlLeft, false, 0xffc3d44d));
+		assert!(!pass_grabbed_key(Key::ControlLeft, true, 0));
+		assert!(!pass_grabbed_key(Key::KeyV, true, 0xffc3d44f));
+	}
 }
