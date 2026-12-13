@@ -38,6 +38,9 @@ workspace member. `base::config::keys` re-exports the handful of keys
 `hbb_common` still reads, so callers get the whole set from that one path.
 
 ### UI Architecture
+
+本分叉的 Windows x64 控制端和被控端都使用 Flutter。仅修改 Rust 且桥接接口不变时，可沿用匹配版本的 Flutter 主程序、插件和 `data`。从对应源码版本的 `bridge-artifact` 取出 `src/bridge_generated.rs` 和 `src/bridge_generated.io.rs`，运行 `cargo build --locked --release --features flutter,hwcodec,vram --lib`，更新 `librustdesk.dll`。未启用 `flutter` 特性时，Rust 构建出的 Windows 主程序使用旧版 Sciter 界面。
+
 - **Legacy UI**: Sciter-based (deprecated) - files in `src/ui/`
 - **Modern UI**: Flutter-based - files in `flutter/`
   - Desktop: `flutter/lib/desktop/`
