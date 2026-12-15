@@ -758,7 +758,7 @@ impl PrivacyMode for PrivacyModeImpl {
         guard.conn_id = conn_id;
         guard.succeeded = true;
 
-        allow_err!(super::win_input::hook());
+        allow_err!(super::win_input::hook(true));
 
         Ok(true)
     }
