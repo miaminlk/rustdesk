@@ -82,6 +82,9 @@ lazy_static::lazy_static! {
 
 pub mod shortcuts;
 
+#[cfg(all(windows, feature = "flutter"))]
+mod window_keys;
+
 pub mod client {
     use super::*;
 
@@ -202,6 +205,8 @@ pub mod client {
                     keyboard_mode,
                 );
 
+				#[cfg(all(windows, feature = "flutter"))]
+				window_keys::attach();
                 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
                 KEYBOARD_HOOKED.store(true, Ordering::SeqCst);
 
@@ -301,6 +306,9 @@ pub mod client {
                 #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
                 KEYBOARD_HOOKED.store(false, Ordering::SeqCst);
 
+				#[cfg(all(windows, feature = "flutter"))]
+				window_keys::detach();
+
                 gs.owner = None;
                 #[cfg(windows)]
                 {
@@ -380,6 +388,16 @@ pub mod client {
             return;
         }
 
+		// A registered local hotkey can consume only the press. Let RustDesk's
+		// own shortcuts handle their releases above, then drop any orphan key-up.
+		#[cfg(all(windows, feature = "flutter"))]
+		if let EventType::KeyRelease(key) = event.event_type
+		{
+			if window_keys::receives(key, keyboard_mode) && !TO_RELEASE.lock().unwrap().contains_key(&key)
+			{
+				return;
+			}
+		}
         let keyboard_mode = get_keyboard_mode_enum(keyboard_mode);
         if is_long_press(&event) {
             return;
@@ -723,14 +741,21 @@ fn start_grab_loop() {
             }
 
             let res = if KEYBOARD_HOOKED.load(Ordering::SeqCst) {
-                client::process_event(&get_keyboard_mode(), &event, None);
-				#[cfg(windows)]
-				let pass_local = crate::platform::windows::keyboard::pass_grabbed_key(
-					key, is_press, event.extra_data,
-				);
-				#[cfg(target_os = "macos")]
-				let pass_local = !is_press;
-				pass_local.then_some(event)
+				match get_keyboard_mode()
+				{
+					#[cfg(all(windows, feature = "flutter"))]
+					mode if window_keys::receives(key, &mode) => Some(event),
+					mode => {
+						client::process_event(&mode, &event, None);
+						#[cfg(windows)]
+						let pass_local = crate::platform::windows::keyboard::pass_grabbed_key(
+							key, is_press, event.extra_data,
+						);
+						#[cfg(target_os = "macos")]
+						let pass_local = !is_press;
+						pass_local.then_some(event)
+					}
+				}
             } else {
                 Some(event)
             };
