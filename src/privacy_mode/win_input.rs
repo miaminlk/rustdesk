@@ -25,7 +25,7 @@ lazy_static::lazy_static! {
     static ref CUR_HOOK_THREAD_ID: Mutex<DWORD> = Mutex::new(0);
 }
 
-fn do_hook(tx: Sender<String>, keyboard: HOOKPROC) -> ResultType<(HHOOK, HHOOK)> {
+fn do_hook(tx: Sender<String>) -> ResultType<(HHOOK, HHOOK)> {
     let invalid_ret = (0 as HHOOK, 0 as HHOOK);
 
     let mut cur_hook_thread_id = CUR_HOOK_THREAD_ID.lock().unwrap();
@@ -63,7 +63,7 @@ fn do_hook(tx: Sender<String>, keyboard: HOOKPROC) -> ResultType<(HHOOK, HHOOK)>
 
         let hook_keyboard = SetWindowsHookExA(
             WH_KEYBOARD_LL,
-            keyboard,
+            Some(privacy_mode_hook_keyboard),
             hm_keyboard,
             0,
         );
@@ -97,21 +97,13 @@ fn do_hook(tx: Sender<String>, keyboard: HOOKPROC) -> ResultType<(HHOOK, HHOOK)>
     }
 }
 
-pub fn hook(virtual_display: bool) -> ResultType<()> {
-	let keyboard: HOOKPROC = if virtual_display
-	{
-		Some(virtual_display_keyboard)
-	}
-	else
-	{
-		Some(privacy_mode_hook_keyboard)
-	};
+pub fn hook() -> ResultType<()> {
     let (tx, rx) = channel();
     std::thread::spawn(move || {
         let hook_keyboard;
         let hook_mouse;
         unsafe {
-            match do_hook(tx.clone(), keyboard) {
+            match do_hook(tx.clone()) {
                 Ok(hooks) => {
                     hook_keyboard = hooks.0;
                     hook_mouse = hooks.1;
@@ -195,27 +187,6 @@ pub fn unhook() -> ResultType<()> {
     Ok(())
 }
 
-fn is_ahk_send(flags: DWORD, extra_info: usize) -> bool {
-	// AutoHotkey keyboard_mouse.h: temporary modifiers and SendLevel 0..=100.
-	// These markers identify the event format, not the sending process.
-	const KEY_IGNORE: usize = 0xffc3d44f;
-	const SEND_LEVEL_0: usize = KEY_IGNORE - 2;
-	flags & LLKHF_INJECTED != 0
-		&& (extra_info == KEY_IGNORE || (SEND_LEVEL_0 - 100..=SEND_LEVEL_0).contains(&extra_info))
-}
-
-extern "system" fn virtual_display_keyboard(code: c_int, w_param: WPARAM, l_param: LPARAM) -> LRESULT {
-	if code == HC_ACTION
-	{
-		let key = unsafe { &*(l_param as PKBDLLHOOKSTRUCT) };
-		if is_ahk_send(key.flags, key.dwExtraInfo)
-		{
-			return unsafe { CallNextHookEx(NULL as _, code, w_param, l_param) };
-		}
-	}
-	privacy_mode_hook_keyboard(code, w_param, l_param)
-}
-
 #[no_mangle]
 pub extern "system" fn privacy_mode_hook_keyboard(
     code: c_int,
@@ -291,18 +262,4 @@ pub extern "system" fn privacy_mode_hook_mouse(
         }
     }
     unsafe { CallNextHookEx(NULL as _, code, w_param, l_param) }
-}
-
-#[cfg(test)]
-mod tests {
-	use super::*;
-
-	#[test]
-	fn ahk_shortcut_requires_injected_modifier_and_key_events() {
-		assert!(is_ahk_send(LLKHF_INJECTED, 0xffc3d44f));
-		assert!(is_ahk_send(LLKHF_INJECTED, 0xffc3d44d));
-		assert!(is_ahk_send(LLKHF_INJECTED | LLKHF_UP, 0xffc3d44d));
-		assert!(!is_ahk_send(0, 0xffc3d44d));
-		assert!(!is_ahk_send(LLKHF_INJECTED, 0));
-	}
 }

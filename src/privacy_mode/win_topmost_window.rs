@@ -336,7 +336,7 @@ impl PrivacyModeImpl {
         }
 
         if hook_input {
-            super::win_input::hook(false)?;
+            super::win_input::hook()?;
         }
         match set_privacy_windows_visible(&hwnds, true) {
             Ok(_) => {
